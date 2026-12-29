@@ -1,0 +1,3 @@
+> 热气从锅沿升起，混着豆浆和油条的气味。新的一天已经开始，街角的小店已经坐满了早起的上班族。This is a long
+  English draft line with /Users/alice/projects/rex/plugin/lua/rex_smart_copy/unwrap.lua and
+  https://www.superlogical.com/rex/docs/reference/lua?section=extensions-to-lua-51

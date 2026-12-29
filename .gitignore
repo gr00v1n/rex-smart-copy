@@ -1,0 +1,8 @@
+.DS_Store
+*.swp
+*~
+.luacov*
+/backups/
+/docs/
+/ISSUES.md
+/registry/

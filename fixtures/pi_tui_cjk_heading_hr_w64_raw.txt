@@ -1,0 +1,15 @@
+
+ 标题：终端复制换行问题
+
+ 热气从锅沿升起，混着豆浆和油条的气味。新的一天已经开始，街角的
+ 小店已经坐满了早起的上班族和附近居民。
+
+ ──────────────────────────────────────────────────────────────
+
+ 1. 配置文件路径：/Users/alice/.config/rex/init.lua（当前不存在
+    ，需新建）。
+ 2. 官方文档
+    ：https://www.superlogical.com/rex/docs/customize/keyboard-
+    shortcuts?ref=smart-copy#writing-keys，说明 shift+cmd+c 默
+    认绑定到 pane.copy_mode.enter。
+

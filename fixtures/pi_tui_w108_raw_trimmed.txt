@@ -1,0 +1,41 @@
+ 热气从锅沿升起，混着豆浆和油条的气味。新的一天已经开始，街角的小店已经坐满了早起的上班族和附近居民。
+
+ This is a realistic English paragraph rendered inside the Pi coding agent TUI to verify exact
+ soft-wrapping behavior, right-edge padding, and continuation indentation across narrow and wide panes.
+
+ 这是一个中英文混排的段落，包含 rex.block.call("com.superlogical.terminal", "size", {}) 和配置路径
+ /Users/alice/projects/rex/plugin/lua/rex_smart_copy/unwrap.lua 以及文档链接
+ https://www.superlogical.com/rex/docs/reference/lua?section=extensions-to-lua-51#utf8，用来观察长 token 如
+ 何断行。
+
+ - First bullet item with a long description that should wrap cleanly onto a continuation line with hanging
+   indentation inside the terminal viewport.
+ - 第二个中文无序列表项，包含较长的说明文字，用来验证中文列表项在窄窗口和宽窗口下的悬挂缩进与换行位置。
+     - Nested sub-item that also wraps across multiple lines so we can verify nested hanging indent
+       preservation.
+ - [ ] Task item with enough text to wrap onto another line and preserve the checkbox marker.
+
+ 1. Ordered list item number one that wraps onto a continuation line to verify numeric hanging indent
+    handling.
+ 2. Ordered list item number two with a path /Users/alice/Library/Application
+    Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex inside it.
+
+ │ Blockquote line that is long enough to wrap onto a second line inside the terminal so we can verify
+ │ quote border gutters.
+
+ ```lua
+   local function greet(name)
+     local url = "https://www.superlogical.com/rex/docs/reference/events#terminal-events"
+     return "hello " .. tostring(name) .. " from " .. url
+   end
+ ```
+
+ ┌───────────────────────────┬─────────────────┬──────────┬───────────────────────────────┐
+ │ Feature                   │ Installed 1.0.1 │ Status   │ Notes                         │
+ ├───────────────────────────┼─────────────────┼──────────┼───────────────────────────────┤
+ │ terminal.selection_copied │ Yes             │ Verified │ Text inline or blob_read id   │
+ ├───────────────────────────┼─────────────────┼──────────┼───────────────────────────────┤
+ │ utf8 / bit / buffer       │ No              │ Missing  │ Docs ahead of 1.0.1           │
+ ├───────────────────────────┼─────────────────┼──────────┼───────────────────────────────┤
+ │ shift+cmd+c               │ Conflict        │ Warning  │ Bound to pane.copy_mode.enter │
+ └───────────────────────────┴─────────────────┴──────────┴───────────────────────────────┘
