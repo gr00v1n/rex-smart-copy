@@ -605,7 +605,7 @@ function M.is_short_unwrapped_interior(prev_w, mid_trim, mid_w, nxt_trim, nxt_in
 end
 
 function M.analyze_prose_block(entries, tab_width)
-  local info = { cont_indent = nil, max_w = 0, has_clear_wrap = false, has_independent_wrap = false }
+  local info = { cont_indent = nil, max_w = 0, has_clear_wrap = false, has_independent_wrap = false, line_count = #entries }
   if #entries == 0 then return info end
   local max_w, non_sentence_wide = 0, 0
   for i, e in ipairs(entries) do

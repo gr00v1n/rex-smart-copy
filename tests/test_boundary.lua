@@ -681,4 +681,101 @@ return function(test, eq, smart, mods)
     assert_diag_invariants("sc19_bq_multi", "> First long quoted line that wraps neatly\n> onto line two here.\n>\n> Second short line.", { cols = 48 })
     assert_diag_invariants("sc19_mixed_doc", "# Heading\n---\n| a | b |\n| - | - |\n| 1 | 2 |\n```lua\nlocal x = 1  \n```\n- item:\n  sub 1\n  sub 2", { cols = 80 })
   end)
+
+  test("mid-line partial phrase selection wraps and wide CJK+ASCII proper-noun continuations", function()
+    local function check_diag_and_idem(label, raw, opts, expected)
+      local rep = unwrap.diagnose(raw, opts)
+      eq(rep.output, expected, label)
+      eq(smart(rep.output, opts), rep.output, label .. " idempotent")
+      eq(#rep.boundaries, math.max(0, rep.lines_in - 1), label .. " diag count")
+      local joins = 0
+      for idx, b in ipairs(rep.boundaries) do
+        eq(b.from_line, idx, label .. " from_line")
+        eq(b.to_line, idx + 1, label .. " to_line")
+        if b.decision ~= "KEEP" then joins = joins + 1 end
+      end
+      eq(joins, rep.lines_in - rep.lines_out, label .. " join_count")
+      return rep
+    end
+
+    for _, sp in ipairs({ " ", "  ", "    " }) do
+      for _, w in ipairs({ 131, 108, 80, false }) do
+        local opts = w and { cols = w } or {}
+        local rep = check_diag_and_idem("ibm_plex_sp" .. #sp .. "_w" .. tostring(w), "IBM Plex Sans\n" .. sp .. "SC", opts, "IBM Plex Sans SC")
+        eq(rep.boundaries[1].reason, "CONT_INDENT_PROSE")
+      end
+    end
+
+    local positives = {
+      { "Maple Mono NF\n  CN", "Maple Mono NF CN" },
+      { "Sarasa Gothic\n  SC", "Sarasa Gothic SC" },
+      { "Visual Studio\n  Code", "Visual Studio Code" },
+      { "smart copy\n  plugin", "smart copy plugin" },
+      { "Rex Smart Copy\n  v0.1.0", "Rex Smart Copy v0.1.0" },
+      { "换回原来的 Sarasa Gothic\n  SC", "换回原来的 Sarasa Gothic SC" },
+      { "或 IBM Plex\n  Sans SC", "或 IBM Plex Sans SC" },
+      { "IBM Plex Sans\n  SC（你本机也装了全字重）", "IBM Plex Sans SC（你本机也装了全字重）" },
+      { "IBM Plex Sans SC\n  （你本机也装了全字重）", "IBM Plex Sans SC（你本机也装了全字重）" },
+      { "界面换回原来的\n  Sarasa Gothic SC", "界面换回原来的 Sarasa Gothic SC" },
+      { "Sarasa Gothic SC\n  更纱黑体", "Sarasa Gothic SC 更纱黑体" },
+      { "Sarasa\n  Gothic SC", "Sarasa Gothic SC" },
+      { "Antigravity\n  CLI", "Antigravity CLI" },
+      { "`IBM Plex Sans\n  SC`", "`IBM Plex Sans SC`" },
+      { "\"IBM Plex Sans\n  SC\"", "\"IBM Plex Sans SC\"" },
+      { "(IBM Plex Sans\n  SC)", "(IBM Plex Sans SC)" },
+      { "（IBM Plex Sans\n  SC）", "（IBM Plex Sans SC）" },
+    }
+    for _, tc in ipairs(positives) do
+      for _, w in ipairs({ 131, 108, 80, false }) do
+        local opts = w and { cols = w } or {}
+        check_diag_and_idem("pos_" .. tc[2] .. "_w" .. tostring(w), tc[1], opts, tc[2])
+      end
+    end
+
+    local wide_raw = "  只把代码块改成 Maple Mono NF CN，正文和界面换回原来的 Sarasa Gothic SC（更纱黑体）或 IBM Plex Sans\n  SC（你本机也装了全字重）；"
+    local wide_want = "只把代码块改成 Maple Mono NF CN，正文和界面换回原来的 Sarasa Gothic SC（更纱黑体）或 IBM Plex Sans SC（你本机也装了全字重）；"
+    local wide_rep = check_diag_and_idem("wide_cjk_proper_131", wide_raw, { cols = 131 }, wide_want)
+    eq(wide_rep.boundaries[1].reason, "WIDE_VIEWPORT_PROSE")
+
+    local negatives = {
+      "第一段\n  第二段",
+      "权限\n  只读",
+      "总结标题\n  这里是正文说明",
+      "Note\n  Check your settings.",
+      "Note\n  请检查配置",
+      "Warning\n  This deletes files.",
+      "Overview\n  This module unwraps text.",
+      "Intro\n  This module unwraps text.",
+      "Step 1\n  Run the build",
+      "Step 1\n  打开终端",
+      "else\n  fallback",
+      "do\n  something",
+      "Options:\n  verbose",
+      "server:\n  host: localhost",
+      "说明\n  mode=fast 时有效。",
+      "小结\n  name=\"真正的中文字符串\"",
+      "Name    Type\n  foo   string",
+    }
+    for _, raw in ipairs(negatives) do
+      for _, w in ipairs({ 131, 108, 80, false }) do
+        local opts = w and { cols = w } or {}
+        check_diag_and_idem("neg_" .. raw:gsub("\n", "\\n") .. "_w" .. tostring(w), raw, opts, raw)
+      end
+    end
+
+    local tri_cases = {
+      "IBM Plex Sans\n  SC（更纱黑体）\n  第三行补充说明",
+      "第一行内容比较短\n  第二行还是比较短的\n  第三行继续",
+      "换回原来的\n  Sarasa Gothic SC\n  （你本机也装了）",
+      "Sarasa Gothic SC\n  更纱黑体方案\n  第三行说明",
+    }
+    for _, raw in ipairs(tri_cases) do
+      for _, w in ipairs({ 40, 80, 131, false }) do
+        local opts = w and { cols = w } or {}
+        local rep = unwrap.diagnose(raw, opts)
+        eq(smart(rep.output, opts), rep.output, "tri idempotent w=" .. tostring(w))
+        eq(#rep.boundaries, math.max(0, rep.lines_in - 1), "tri diag count")
+      end
+    end
+  end)
 end

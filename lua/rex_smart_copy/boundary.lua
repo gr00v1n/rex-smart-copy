@@ -239,6 +239,127 @@ function M.decide_inline_boundary(a, b, c_next, width, explicit_cols, chunk_idx,
   return tok.join_separator(left, right, width, tab_width, aw, false, false), reason
 end
 
+local BARE_BLOCK_KEYWORDS = {
+  ["else"] = true, ["do"] = true, ["try"] = true, ["begin"] = true,
+  ["repeat"] = true, ["then"] = true, ["finally"] = true,
+}
+
+local CALLOUT_LABELS = {
+  note = true, notes = true, tip = true, tips = true,
+  warning = true, caution = true, important = true,
+  example = true, examples = true, summary = true, overview = true,
+  usage = true, output = true, input = true, result = true, results = true,
+  todo = true, fixme = true, status = true, author = true,
+  license = true, version = true, title = true,
+  default = true, defaults = true, options = true, config = true,
+}
+
+local NUMBERED_HEADER_PREFIXES = {
+  step = true, part = true, phase = true, stage = true,
+  chapter = true, section = true, item = true, case = true,
+  rule = true, option = true, figure = true, table = true,
+}
+
+local function is_short_midline_phrase_wrap(a, b, a_full, b_trim, block_info, b_starts_lower)
+  if not (block_info and block_info.line_count == 2) then return false end
+  if a.indent_cols ~= 0 or b.indent_cols < 1 or b.indent_cols > 6 then return false end
+  if layout.get_code_score(a) ~= 0 or layout.get_code_score(b) ~= 0 then return false end
+  if c.is_yaml_kv(a.raw) or c.is_yaml_kv(b.raw) then return false end
+  if inline.is_assign_expr(a_full) or inline.is_assign_expr(b_trim) then return false end
+  if layout.get_inline_head(a, a_full) or layout.get_inline_head(b, b_trim) then return false end
+  if a_full:find("  ", 1, true) or a_full:find("\t", 1, true)
+    or b_trim:find("  ", 1, true) or b_trim:find("\t", 1, true)
+  then
+    return false
+  end
+  if a_full:match("^[<%$%%#%-]") or a_full:match("[{%[;\\|>]$") or b_trim:match("^[-%$%%#/<{%[]") then
+    return false
+  end
+  local a_lower = a_full:lower()
+  if BARE_BLOCK_KEYWORDS[a_lower] or CALLOUT_LABELS[a_lower] then
+    return false
+  end
+  local hdr_prefix = a_lower:match("^([%l]+)%s+[%w%.%-]+$")
+  if hdr_prefix and NUMBERED_HEADER_PREFIXES[hdr_prefix] then
+    return false
+  end
+  if a_full:find("[%a%d]") == nil and b_trim:find("[%a%d]") == nil then
+    return false
+  end
+  if not a_full:find(" ", 1, true) and not u.has_cjk(a_full) and not b_starts_lower then
+    local _, b_lcp = u.last_char(b_trim)
+    if u.is_sentence_end(b_lcp) or u.is_semicolon(b_lcp) then
+      return false
+    end
+    local tok_count = 0
+    for _ in b_trim:gmatch("%S+") do
+      tok_count = tok_count + 1
+      if tok_count > 3 then return false end
+    end
+  end
+  return true
+end
+
+local function eval_cont_indent_prose(ctx, block_info)
+  if not (block_info and block_info.cont_indent and block_info.cont_indent > 0 and block_info.cont_indent <= 6) then
+    return false
+  end
+  if ctx.a_ends_sentence or ctx.a_ends_semi then
+    return false
+  end
+  local a_ind, b_ind = ctx.a.indent_cols, ctx.b.indent_cols
+  if a_ind < block_info.cont_indent and b_ind == block_info.cont_indent then
+    if block_info.max_w >= 28 then
+      local b_is_safe_prose = layout.get_code_score(ctx.b) < 3 and not (ctx.b_ih and not ctx.b.inline_sep) and not c.is_yaml_kv(ctx.b.raw)
+      local mixed_cjk_edge = u.is_cjk_ideograph(ctx.lcp) or u.is_cjk_ideograph(ctx.rcp) or u.is_cjk_kinsoku_start(ctx.rcp)
+      return b_is_safe_prose and (
+        mixed_cjk_edge or ctx.b_starts_lower or (block_info.max_w >= ctx.a_trim_w + 8)
+        or (layout.get_code_score(ctx.a) < 3 and ctx.b_prose_ok and ctx.b_no_flag_prefix
+          and (ctx.a_has_cjk or ctx.b_has_cjk or ctx.b_starts_upper))
+      )
+    end
+    return is_short_midline_phrase_wrap(ctx.a, ctx.b, ctx.a_full, ctx.b_trim, block_info, ctx.b_starts_lower)
+  elseif a_ind == block_info.cont_indent and b_ind == block_info.cont_indent then
+    if (ctx.a_has_cjk or ctx.b_has_cjk) and (ctx.a_trim_w >= block_info.max_w - 6) and block_info.max_w >= 28 then
+      return true
+    end
+    if ctx.b_starts_lower and (ctx.a_trim_w >= block_info.max_w - 14) and block_info.max_w >= 30 then
+      return true
+    end
+  end
+  return false
+end
+
+local function eval_wrap_width_prose(ctx, sep, wrap_width, wrap_from_observed, cols, block_info, block_short_interior, tab_width)
+  local next_unit_w = u.first_wrap_unit_width(ctx.b_trim, tab_width)
+  if ctx.b_ih and ctx.b_ih.tail_has_ideograph then
+    next_unit_w = u.display_width(ctx.b_ih.expr_cjk_unit, tab_width)
+  end
+  local needed = ctx.a_width + (sep == " " and 1 or 0) + next_unit_w
+  local is_cjk_join = (sep == "" and (u.is_cjk(ctx.lcp) or u.is_cjk(ctx.rcp)))
+  local tol = is_cjk_join and 3 or 2
+  if not cols and wrap_from_observed and ctx.a_ends_sentence and ctx.b_starts_upper and wrap_width < 68 and not block_info.has_clear_wrap then
+    return false, "SENTENCE_END_STOP"
+  end
+  if not block_short_interior and needed >= wrap_width - tol then
+    local min_fill = is_cjk_join and (wrap_width - 5) or math.floor(wrap_width * 0.55)
+    if ctx.a_trim_w >= min_fill then
+      return true, "OVERFLOW_WRAP_PROSE"
+    end
+    if not ctx.a_ends_sentence and not ctx.a_ends_semi and needed > wrap_width
+      and (ctx.a_width >= math.floor(wrap_width * 0.35) or next_unit_w >= math.floor(wrap_width * 0.45))
+    then
+      return true, "OVERFLOW_WRAP_PROSE"
+    end
+  end
+  local wide_mixed_cjk = u.is_cjk_ideograph(ctx.lcp) or u.is_cjk_ideograph(ctx.rcp) or u.is_cjk_kinsoku_start(ctx.rcp)
+    or ((ctx.a_has_cjk or ctx.b_has_cjk) and ctx.b_starts_upper and ctx.b_no_flag_prefix and layout.get_code_score(ctx.a) < 3)
+  if not block_short_interior and cols and cols >= 96 and ctx.a_trim_w >= 62 and not ctx.a_ends_sentence and not ctx.a_ends_semi and ctx.b_prose_ok and (ctx.b_starts_lower or wide_mixed_cjk) then
+    return true, "WIDE_VIEWPORT_PROSE"
+  end
+  return false, (ctx.a_ends_sentence or ctx.a_ends_semi) and "SENTENCE_END_STOP" or "WIDTH_BELOW_WRAP_THRESHOLD"
+end
+
 -- Decide if a prose pair (a -> b) should unwrap.
 -- Returns: do_join, sep, reason_code.
 function M.decide_prose_boundary(a, b, wrap_width, wrap_from_observed, opts, block_info, nxt_entry)
@@ -248,14 +369,19 @@ function M.decide_prose_boundary(a, b, wrap_width, wrap_from_observed, opts, blo
   local tab_width = opts and opts.tab_width or 4
   local cols = opts and opts.cols or nil
   local a_trim = a.tail_tok or a.trim_inner or u.trim_ws(a.raw)
+  local a_full = a.trim_inner or u.trim_ws(a.raw)
   local b_trim = b.trim_inner or u.trim_ws(b.raw)
   if a_trim == "" or b_trim == "" then
     return false, "", "BLANK_LINE"
   end
   local a_width = a.width or u.display_width(a.raw, tab_width)
   local a_trim_w = a.trim_w or u.display_width(a_trim, tab_width)
+  local a_has_cjk = a.has_cjk
+  if a_has_cjk == nil then a_has_cjk = u.has_cjk(a_full) end
+  local b_has_cjk = b.has_cjk
+  if b_has_cjk == nil then b_has_cjk = u.has_cjk(b_trim) end
   local is_cont_line = block_info and block_info.cont_indent and a.indent_cols == block_info.cont_indent and b.indent_cols == block_info.cont_indent
-  local allow_inline_cjk_colon = is_cont_line and a_trim_w >= 20 and (a.has_cjk or (a.has_cjk == nil and u.has_cjk(a_trim)))
+  local allow_inline_cjk_colon = is_cont_line and a_trim_w >= 20 and a_has_cjk
   local stop, stop_reason = M.has_hard_stop_before_next(a_trim, b_trim, allow_inline_cjk_colon, a_width, wrap_width)
   if stop then return false, "", stop_reason end
 
@@ -268,7 +394,7 @@ function M.decide_prose_boundary(a, b, wrap_width, wrap_from_observed, opts, blo
   local b_starts_lower = b_first_ch ~= nil and b_first_ch:match("^[a-z]$") ~= nil
 
   local a_no_space = a.no_space
-  if a_no_space == nil then a_no_space = not (a.trim_inner or a_trim):find("[ \t]") end
+  if a_no_space == nil then a_no_space = not a_full:find("[ \t]") end
   local b_width = b.width or u.display_width(b.raw, tab_width)
   if a_ends_sentence and not M.can_join_across_sentence_end(
     a_width, b_width, wrap_width, wrap_from_observed, cols,
@@ -277,7 +403,7 @@ function M.decide_prose_boundary(a, b, wrap_width, wrap_from_observed, opts, blo
     return false, "", "SENTENCE_END_STOP"
   end
 
-  local tok_join, tok_definite, tok_reason = tok.check_token_join(a_trim, b_trim, wrap_width, tab_width, a_width, a_no_space, a.trim_inner or a_trim)
+  local tok_join, tok_definite, tok_reason = tok.check_token_join(a_trim, b_trim, wrap_width, tab_width, a_width, a_no_space, a_full)
   if tok_join and tok_definite then
     return true, "", tok_reason or "TOKEN_LONG_ASCII_WRAP"
   end
@@ -292,54 +418,21 @@ function M.decide_prose_boundary(a, b, wrap_width, wrap_from_observed, opts, blo
       nxt_entry.trim_inner or u.trim_ws(nxt_entry.raw),
       nxt_entry.inline_sep, wrap_width, tab_width
     )
-  if not block_short_interior and block_info and block_info.cont_indent and block_info.cont_indent > 0 and block_info.cont_indent <= 6 then
-    local a_ind, b_ind = a.indent_cols, b.indent_cols
-    if a_ind < block_info.cont_indent and b_ind == block_info.cont_indent and not a_ends_sentence and not a_ends_semi and block_info.max_w >= 28 then
-      local b_ih = layout.get_inline_head(b, b_trim)
-      local b_is_safe_prose = layout.get_code_score(b) < 3 and not (b_ih and not b.inline_sep) and not c.is_yaml_kv(b.raw)
-      local mixed_cjk_edge = u.is_cjk_ideograph(lcp) or u.is_cjk_ideograph(rcp) or u.is_cjk_kinsoku_start(rcp)
-      if b_is_safe_prose and (mixed_cjk_edge or b_starts_lower or (block_info.max_w >= a_trim_w + 8)) then
-        return true, sep, "CONT_INDENT_PROSE"
-      end
-    elseif a_ind == block_info.cont_indent and b_ind == block_info.cont_indent and not a_ends_sentence and not a_ends_semi then
-      local mixed_cjk = (a.has_cjk ~= nil and a.has_cjk or u.has_cjk(a_trim)) or (b.has_cjk ~= nil and b.has_cjk or u.has_cjk(b_trim))
-      if mixed_cjk and (a_trim_w >= block_info.max_w - 6) and block_info.max_w >= 20 then
-        return true, sep, "CONT_INDENT_PROSE"
-      end
-      if b_starts_lower and (a_trim_w >= block_info.max_w - 14) and block_info.max_w >= 30 then
-        return true, sep, "CONT_INDENT_PROSE"
-      end
-    end
-  end
-
-  local next_unit_w = u.first_wrap_unit_width(b_trim, tab_width)
   local b_ih = layout.get_inline_head(b, b_trim)
-  if b_ih and b_ih.tail_has_ideograph then
-    next_unit_w = u.display_width(b_ih.expr_cjk_unit, tab_width)
+  local ctx = {
+    a = a, b = b, a_full = a_full, b_trim = b_trim, a_width = a_width, a_trim_w = a_trim_w,
+    a_has_cjk = a_has_cjk, b_has_cjk = b_has_cjk,
+    b_starts_upper = b_starts_upper, b_starts_lower = b_starts_lower,
+    b_no_flag_prefix = b_trim:match("^[-%$%%#/<{%[]") == nil,
+    b_prose_ok = layout.get_code_score(b) < 3 and not b_ih and not inline.is_assign_expr(b_trim) and not c.is_yaml_kv(b.raw),
+    b_ih = b_ih, lcp = lcp, rcp = rcp, a_ends_sentence = a_ends_sentence, a_ends_semi = a_ends_semi,
+  }
+  if not block_short_interior and eval_cont_indent_prose(ctx, block_info) then
+    return true, sep, "CONT_INDENT_PROSE"
   end
-  local needed = a_width + (sep == " " and 1 or 0) + next_unit_w
   if wrap_width then
-    local is_cjk_join = (sep == "" and (u.is_cjk(lcp) or u.is_cjk(rcp)))
-    local tol = is_cjk_join and 3 or 2
-    if not cols and wrap_from_observed and a_ends_sentence and b_starts_upper and wrap_width < 68 and not block_info.has_clear_wrap then
-      return false, sep, "SENTENCE_END_STOP"
-    end
-    if not block_short_interior and needed >= wrap_width - tol then
-      local min_fill = is_cjk_join and (wrap_width - 5) or math.floor(wrap_width * 0.55)
-      if a_trim_w >= min_fill then
-        return true, sep, "OVERFLOW_WRAP_PROSE"
-      end
-      if not a_ends_sentence and not a_ends_semi and needed > wrap_width
-        and (a_width >= math.floor(wrap_width * 0.35) or next_unit_w >= math.floor(wrap_width * 0.45))
-      then
-        return true, sep, "OVERFLOW_WRAP_PROSE"
-      end
-    end
-    local b_prose_ok = layout.get_code_score(b) < 3 and not b_ih and not inline.is_assign_expr(b_trim) and not c.is_yaml_kv(b.raw)
-    local wide_mixed_cjk = u.is_cjk_ideograph(lcp) or u.is_cjk_ideograph(rcp) or u.is_cjk_kinsoku_start(rcp)
-    if not block_short_interior and cols and cols >= 96 and a_trim_w >= 62 and not a_ends_sentence and not a_ends_semi and b_prose_ok and (b_starts_lower or wide_mixed_cjk) then
-      return true, sep, "WIDE_VIEWPORT_PROSE"
-    end
+    local ok, reason = eval_wrap_width_prose(ctx, sep, wrap_width, wrap_from_observed, cols, block_info, block_short_interior, tab_width)
+    return ok, sep, reason
   end
   return false, sep, (a_ends_sentence or a_ends_semi) and "SENTENCE_END_STOP" or "WIDTH_BELOW_WRAP_THRESHOLD"
 end

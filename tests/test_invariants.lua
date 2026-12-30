@@ -199,12 +199,16 @@ local SC_CORPUS = {
   { "md_table", "| Name | Width |\n| :--- | :---: |\n| foo  | 80    |" },
   { "box_table", "┌──┬──┐\n│a │b │\n└──┴──┘" },
   { "mixed_hr", "# Title\n---\nBody line one that is quite long and wraps\nonto line two cleanly.\n~~~lua\nlocal a = 1  \n~~~" },
+  { "midline_phrase_sc", "IBM Plex Sans\n  SC" },
+  { "wide_cjk_proper_sc", "  只把代码块改成 Maple Mono NF CN，正文和界面换回原来的 Sarasa Gothic SC（更纱黑体）或 IBM Plex Sans\n  SC（你本机也装了全字重）；" },
 }
 
--- Documented intentional fix deltas vs frozen pre-refactor snapshot (SC-15 / SC-18 / SC-21 / cols>=96 wide guard).
+-- Documented intentional fix deltas vs frozen pre-refactor snapshot (SC-15 / SC-18 / SC-21 / cols>=96 wide guard / midline phrase wrap).
 local INTENTIONAL_DELTAS = {
   sc15_build_cap = "Build 23.\n12 Errors remain.",
   sc15_node_zh = "Node 22.\n2 个包需要更新。",
+  midline_phrase_sc = "IBM Plex Sans SC",
+  wide_cjk_proper_sc = "只把代码块改成 Maple Mono NF CN，正文和界面换回原来的 Sarasa Gothic SC（更纱黑体）或 IBM Plex Sans SC（你本机也装了全字重）；",
 }
 local INTENTIONAL_SC_EXACT_DELTAS = {
   ["sc14_meta@40"] = "• 这是一条足够长的列表项说明，用于测试行尾达到宽度阈值时的参数写法例如\nkey= 赋值（不影响测试）。",

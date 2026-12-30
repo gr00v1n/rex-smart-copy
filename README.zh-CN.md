@@ -340,7 +340,7 @@ lua tests/recognition.lua . check
 
 最新验证结果（LuaJIT 2.1、Lua 5.5.1 与 Rex 内嵌 Lua 5.1 一致）：
 
-- `tests/run_tests.lua`（模块化行为测试、5 项不变量与可分发 `tests/golden_baseline.lua` 双哈希黄金基线、语言/大小写无关小数 vs 计数行判断、句末与三行短内行二次粘贴幂等、完整相邻边界诊断、完整 ASCII URL/路径与中文正文空格、O(N) 列表折行统计及真实 TUI 样本回归）：公开克隆下为 **`134 passed, 0 failed, 1 skipped`**（不存在本地重构前快照时自动跳过该可选对比项），存在本地重构前快照时为 **`135 passed, 0 failed`**。
+- `tests/run_tests.lua`（模块化行为测试、5 项不变量与可分发 `tests/golden_baseline.lua` 双哈希黄金基线、语言/大小写无关小数 vs 计数行判断、句末与三行短内行二次粘贴幂等、行中短语起选与宽视口中英文专有名词续行、完整相邻边界诊断、完整 ASCII URL/路径与中文正文空格、O(N) 列表折行统计及真实 TUI 样本回归）：公开克隆下为 **`135 passed, 0 failed, 1 skipped`**（不存在本地重构前快照时自动跳过该可选对比项；连同插件测试合计 **`150` 通过 + `1` 跳过**），存在本地重构前快照时为 **`136 passed, 0 failed`**（本地合计 **`151`**）。
 - `tests/test_plugin.lua`（默认 `key = nil`、`init.lua` 入口、写前剪贴板复核、`auto_copy_selection` fail-closed 与请求发出后状态未知提示、写入超时文案、UTF-8/NUL 保护、`probe=true` 与零正文泄露断言）：**`15 passed, 0 failed`**。
 - `tests/recognition.lua . check`（上下文边界识别基准）：开发集 **`1,547 / 1,547` 精确匹配**（`0` 漏合、`0` 误合、`0` 仅空格差异、`0` 非幂等）；压力集 `word-wrap` **`98/115`**（`0` 误合），`mixed` **`21/21`**（`0` 漏合、`0` 误合）。
 - 真实 `@earendil-works/pi-tui` `Markdown` 渲染回归（12 段技术文案 × 3 种布局 × 13 档列宽 `42..131`，Rex Lua 5.1）：**`281 / 281` 精确且幂等**。
